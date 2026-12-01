@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>試作</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 22px;background:#f6f4ee;color:#2d3a31;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+.box{width:100%;max-width:330px;text-align:center}
+h1{margin:0 0 8px;font-size:19px;font-weight:600;letter-spacing:.24em}
+p{margin:0 0 20px;font-size:14px;line-height:1.8;color:#4d5c51}
+input{width:100%;padding:13px 14px;font-size:17px;letter-spacing:.06em;text-align:center;color:inherit;background:#fff;border:1px solid #b8c1b3;border-radius:10px;-webkit-appearance:none;appearance:none}
+input:focus{outline:2px solid #3e6a4c;outline-offset:1px}
+button,.go{display:block;width:100%;margin-top:12px;padding:14px;font:inherit;font-size:16px;font-weight:600;letter-spacing:.12em;color:#fff;background:#3e6a4c;border:0;border-radius:10px;text-decoration:none;cursor:pointer}
+button:disabled,input:disabled{opacity:.55}
+#m{min-height:1.8em;margin:14px 0 0;font-size:13px;color:#9c4a2f}
+.back{display:inline-block;margin-top:26px;font-size:13px;color:#4d5c51}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pick{display:none}
+.ok .lock{display:none}
+.ok .pick{display:block}
+</style>
+</head>
+<body class="index">
+<main class="box">
+<div class="lock">
+<h1>試作</h1>
+<p>合言葉を入れてください。</p>
+<form id="f">
+<label class="vh" for="p">合言葉</label>
+<input id="p" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="合言葉">
+<button id="go" type="submit">ひらく</button>
+</form>
+<p id="m" role="status" aria-live="polite"></p>
+<noscript><p>このページは、Safari などのブラウザで開いてください。</p></noscript>
+
+</div>
+<div class="pick">
+<h1>試作</h1>
+<p>どちらを見ますか？</p>
+<a class="go" href="c/">C案を見る</a>
+<a class="go" href="b/">B案を見る</a>
+</div>
+</main>
+<script type="text/plain" id="payload">KIBSuaB/l1XKAZ5un1JxKvDTAzSv6PZR9pZktM5f</script>
+<script>
+(function () {
+  var SALT = "IMykRv2jdHVBE+/DqoQzjg==", ITER = 600000, KIND = "index", K = "shisaku:" + SALT;
+  var form = document.getElementById("f"), input = document.getElementById("p"), go = document.getElementById("go"), msg = document.getElementById("m");
+  function norm(s) { return s.normalize("NFKC").toLowerCase().replace(/[\s\-_・ー−‐]/g, ""); }
+  function bytes(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function b64(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+  function say(note, wait) { input.disabled = go.disabled = !!wait; msg.textContent = note || ""; }
+  function store(raw) { try { if (raw) sessionStorage.setItem(K, b64(raw)); else sessionStorage.removeItem(K); } catch (e) {} }
+  function stored() { try { var s = sessionStorage.getItem(K); return s ? bytes(s) : null; } catch (e) { return null; } }
+  if (!window.crypto || !crypto.subtle || !window.TextEncoder || (KIND === "plan" && !window.DecompressionStream)) {
+    say("このブラウザでは開けません。新しい Safari か Chrome で開いてください。", true);
+    return;
+  }
+  function derive(pass) {
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(norm(pass)), "PBKDF2", false, ["deriveBits"]).then(function (base) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", salt: bytes(SALT), iterations: ITER, hash: "SHA-256" }, base, 256);
+    }).then(function (bits) { return new Uint8Array(bits); });
+  }
+  function unlock(raw) {
+    var data = bytes(document.getElementById("payload").textContent.trim());
+    return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]).then(function (k) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: data.subarray(0, 12) }, k, data.subarray(12));
+    });
+  }
+  // 入口では案えらびを出すだけ。案のページでは、元に戻した HTML でページごと置き換える
+  function show(plain) {
+    if (KIND === "index") { document.body.classList.add("ok"); return Promise.resolve(); }
+    var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).text().then(function (html) { document.open(); document.write(html); document.close(); });
+  }
+  // 一度通った鍵は、このタブの中だけ覚えておく（C案とB案を行き来する時に打ち直さなくてよいように）
+  function attempt(raw, remembered) {
+    return unlock(raw).then(function (plain) {
+      store(raw);
+      return show(plain).catch(function () { say("うまく開けませんでした。ページを読み込みなおしてください。"); });
+    }, function () {
+      if (remembered) { store(null); say(""); }
+      else { say("合言葉がちがうようです。もう一度入れてください。"); input.focus(); input.select(); }
+    });
+  }
+  var raw = stored();
+  if (raw) { say("ひらいています…", true); attempt(raw, true); }
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!norm(input.value)) { input.focus(); return; }
+    say("ひらいています…", true);
+    derive(input.value).then(function (r) { return attempt(r, false); }, function () { say("うまく開けませんでした。"); });
+  });
+})();
+</script>
+</body>
+</html>
